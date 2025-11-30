@@ -1,162 +1,177 @@
-# --- solver_2sat.py ---
-# Esta clase implementa el algoritmo 2-SAT usando el
-# algoritmo de Tarjan para encontrar Componentes Fuertemente Conexas (SCC).
-
 class Solver2SAT:
-    def __init__(self, num_variables):
-        self.n = num_variables
-        self.num_nodes = 2 * self.n
-        # Creamos el grafo de implicaciones y su transpuesto
-        self.graph = [[] for _ in range(self.num_nodes)]
-        self.graph_transposed = [[] for _ in range(self.num_nodes)]
-
-        # Variables para el algoritmo de Tarjan/Kosaraju
-        self.visited = [False] * self.num_nodes
-        self.stack = [] # Para el primer DFS (Kosaraju)
+    def __init__(self):
+        # Grafo de implicaciones: literal -> [literales que implica]
+        self.graph = {}
+        self.graph_transposed = {}
         
-        # Variables para el segundo DFS (Kosaraju)
-        self.scc = [-1] * self.num_nodes
+        # Conjunto de todas las literales que aparecen
+        self.all_literals = set()
+        
+        # Variables para encontrar SCCs (Kosaraju)
+        self.visited = set()
+        self.stack = []
+        
+        # Resultados de SCCs
+        self.scc = {}  # literal -> id_scc
         self.scc_count = 0
-        self.scc_sets = {} # Almacenará los nodos de cada SCC
-
-        # Resultados
+        self.scc_sets = {}  # id_scc -> [literales]
+        
+        # Resultados finales
         self.is_satisfiable = True
         self.inconsistent_sets = []
-        self.model = {} # Almacenará la asignación (ej: x1=True)
+        self.model = {}
 
-    def _literal_to_node(self, literal):
-        """Mapea un literal (ej: 1, -1, 2, -2) a un nodo (0 a 2n-1)"""
-        if literal > 0:
-            # x_i -> 2*(i-1)
-            return 2 * (literal - 1)
+    def _negate(self, literal):
+        """Niega una literal: x1 -> ¬x1, ¬x1 -> x1"""
+        if literal.startswith('¬'):
+            return literal[1:]  # Quita el ¬
         else:
-            # -x_i -> 2*(i-1) + 1
-            return 2 * (abs(literal) - 1) + 1
-
-    def _negate_node(self, node_index):
-        """Obtiene el nodo opuesto (ej: x_i -> -x_i o viceversa)"""
-        # (2*i) ^ 1 = 2*i + 1
-        # (2*i + 1) ^ 1 = 2*i
-        return node_index ^ 1
-
-    def _node_to_literal_str(self, node_index):
-        """Convierte un índice de nodo a un string legible (ej: 'x1', '-x2')"""
-        if node_index % 2 == 0:
-            return f"x{node_index // 2 + 1}"
-        else:
-            return f"-x{node_index // 2 + 1}"
-
-    def add_clause(self, lit1, lit2):
-        """
-        Añade una cláusula (a V b), que es equivalente a
-        (-a -> b) y (-b -> a)
-        """
-        node_a = self._literal_to_node(lit1)
-        node_b = self._literal_to_node(lit2)
-
-        node_not_a = self._negate_node(node_a)
-        node_not_b = self._negate_node(node_b)
-
-        # Implicación -a -> b
-        self.graph[node_not_a].append(node_b)
-        self.graph_transposed[node_b].append(node_not_a) # Para Kosaraju
-
-        # Implicación -b -> a
-        self.graph[node_not_b].append(node_a)
-        self.graph_transposed[node_a].append(node_not_b) # Para Kosaraju
-
-    # --- Algoritmo de Kosaraju (2-Pass DFS) ---
+            return '¬' + literal  # Añade el ¬
     
-    # 1. Primer DFS (en el grafo original) para obtener el orden
-    def _dfs1_fill_order(self, u):
-        self.visited[u] = True
-        for v in self.graph[u]:
-            if not self.visited[v]:
-                self._dfs1_fill_order(v)
-        self.stack.append(u) # Apila nodos en orden de finalización
+    def _get_variable(self, literal):
+        """Obtiene la variable sin el signo: x1 o ¬x1 -> x1"""
+        return literal.lstrip('¬')
+    
+    def _add_edge(self, from_lit, to_lit):
+        """Añade una arista al grafo de implicaciones"""
+        # Añadir al grafo normal
+        if from_lit not in self.graph:
+            self.graph[from_lit] = []
+        self.graph[from_lit].append(to_lit)
+        
+        # Añadir al grafo transpuesto
+        if to_lit not in self.graph_transposed:
+            self.graph_transposed[to_lit] = []
+        self.graph_transposed[to_lit].append(from_lit)
+        
+        # Registrar literales
+        self.all_literals.add(from_lit)
+        self.all_literals.add(to_lit)
 
-    # 2. Segundo DFS (en el grafo transpuesto) para encontrar SCCs
+    def add_clause(self, lit1, lit2=None):
+        """
+        Añade una cláusula al solver.
+        
+        Si lit2 es None: (lit1) se trata como cláusula unitaria
+            (¬x) ≡ (¬x ∨ F) ≡ (x → F) ≡ (V → ¬x)
+            Esto significa: ¬lit1 → lit1 (lo que hace lit1 verdadero siempre)
+            
+        Si lit2 existe: (lit1 ∨ lit2)
+            Equivale a: ¬lit1 → lit2  y  ¬lit2 → lit1
+        """
+        if lit2 is None:
+            # Cláusula unitaria: (lit1)
+            # Para forzar lit1 = True, añadimos: ¬lit1 → lit1
+            not_lit1 = self._negate(lit1)
+            self._add_edge(not_lit1, lit1)
+        else:
+            # Cláusula normal: (lit1 ∨ lit2)
+            # ¬lit1 → lit2
+            not_lit1 = self._negate(lit1)
+            self._add_edge(not_lit1, lit2)
+            
+            # ¬lit2 → lit1
+            not_lit2 = self._negate(lit2)
+            self._add_edge(not_lit2, lit1)
+
+    def _dfs1_fill_order(self, u):
+        """Primer DFS: llena el stack con orden de finalización"""
+        self.visited.add(u)
+        if u in self.graph:
+            for v in self.graph[u]:
+                if v not in self.visited:
+                    self._dfs1_fill_order(v)
+        self.stack.append(u)
+
     def _dfs2_find_scc(self, u):
-        self.visited[u] = True
+        """Segundo DFS: encuentra componentes fuertemente conexas"""
+        self.visited.add(u)
         self.scc[u] = self.scc_count
-        # Añadir al diccionario de conjuntos
+        
         if self.scc_count not in self.scc_sets:
             self.scc_sets[self.scc_count] = []
-        self.scc_sets[self.scc_count].append(self._node_to_literal_str(u))
-
-        for v in self.graph_transposed[u]:
-            if not self.visited[v]:
-                self._dfs2_find_scc(v)
+        self.scc_sets[self.scc_count].append(u)
+        
+        if u in self.graph_transposed:
+            for v in self.graph_transposed[u]:
+                if v not in self.visited:
+                    self._dfs2_find_scc(v)
 
     def solve(self):
-        """
-        Ejecuta el algoritmo para encontrar SCCs y verificar satisfactibilidad.
-        """
+        """Encuentra SCCs y verifica satisfactibilidad"""
         
-        # Paso 1: Primer DFS en G para obtener el orden de finalización
-        for i in range(self.num_nodes):
-            if not self.visited[i]: # Si no ha sido visitado, hacer DFS.
-                self._dfs1_fill_order(i) 
-
-        # Paso 2: Reiniciar visitados para el segundo DFS
-        self.visited = [False] * self.num_nodes
+        # Inicializar nodos que no tienen aristas salientes
+        for lit in self.all_literals:
+            if lit not in self.graph:
+                self.graph[lit] = []
+            if lit not in self.graph_transposed:
+                self.graph_transposed[lit] = []
         
-        # Paso 3: Segundo DFS en G_T en el orden de la pila
+        # Paso 1: Primer DFS en grafo original
+        self.visited = set()
+        for literal in self.all_literals:
+            if literal not in self.visited:
+                self._dfs1_fill_order(literal)
+        
+        # Paso 2: Segundo DFS en grafo transpuesto
+        self.visited = set()
         while self.stack:
             u = self.stack.pop()
-            if not self.visited[u]:
+            if u not in self.visited:
                 self._dfs2_find_scc(u)
                 self.scc_count += 1
         
-        # Paso 4: Revisar inconsistencias
-        for i in range(self.n): 
-            node_x_i = self._literal_to_node(i + 1)
-            node_not_x_i = self._literal_to_node(-(i + 1))
-            
-            if self.scc[node_x_i] == self.scc[node_not_x_i]:
-                self.is_satisfiable = False
-                # Encontramos un conjunto inconsistente
-                scc_id = self.scc[node_x_i]
-                self.inconsistent_sets.append(self.scc_sets[scc_id])
+        # Paso 3: Verificar inconsistencias
+        variables = set()
+        for lit in self.all_literals:
+            variables.add(self._get_variable(lit))
         
-        # Si es satisfactible, construimos el modelo
+        for var in variables:
+            pos = var
+            neg = '¬' + var
+            
+            if pos in self.scc and neg in self.scc:
+                if self.scc[pos] == self.scc[neg]:
+                    self.is_satisfiable = False
+                    scc_id = self.scc[pos]
+                    self.inconsistent_sets.append(self.scc_sets[scc_id])
+        
+        # Paso 4: Construir modelo si es satisfactible
         if self.is_satisfiable:
-            assignment = [-1] * self.n
-            # El orden de las SCC (scc_count) es un orden topológico inverso
-            # Asignamos valores en el orden inverso al orden topológico
-            for scc_id in range(self.scc_count):
-                for literal_str in self.scc_sets[scc_id]:
-                    var_index = int(literal_str.replace('x', '').replace('-', '')) - 1
-                    if assignment[var_index] == -1:
-                        # Si el literal es negativo (-x_i), asignamos x_i = False
-                        # Si el literal es positivo (x_i), asignamos x_i = True
-                        is_negated = literal_str.startswith('-')
-                        assignment[var_index] = 0 if is_negated else 1 # 0=False, 1=True
-
-            for i in range(self.n):
-                self.model[f"x{i+1}"] = (assignment[i] == 1)
-
+            for var in sorted(variables):
+                pos = var
+                neg = '¬' + var
+                
+                # En Kosaraju, los SCC se numeran en orden topológico INVERSO
+                # SCC más bajo = viene DESPUÉS en orden topológico
+                # Para satisfacer: asignamos True a la literal que viene ANTES (SCC más alto)
+                # Si SCC(x) > SCC(¬x) → x viene antes → asignar x = True
+                # Si SCC(x) < SCC(¬x) → ¬x viene antes → asignar x = False
+                if pos in self.scc and neg in self.scc:
+                    self.model[var] = self.scc[pos] < self.scc[neg]
+                elif pos in self.scc:
+                    self.model[var] = False  # Solo x está en el grafo, así que ¬x debe ser True
+                elif neg in self.scc:
+                    self.model[var] = True  # Solo ¬x está en el grafo, así que x debe ser True
+        
         return self.is_satisfiable
 
     def get_results(self):
-        """Devuelve un diccionario con toda la información del análisis."""
-        
-        # Prepara las aristas para el frontend (vis.js)
+        """Devuelve resultados para el frontend"""
         edges = []
-        for u, neighbors in enumerate(self.graph):
-            for v in neighbors:
+        for from_lit, neighbors in self.graph.items():
+            for to_lit in neighbors:
                 edges.append({
-                    "from": self._node_to_literal_str(u),
-                    "to": self._node_to_literal_str(v)
+                    "from": from_lit,
+                    "to": to_lit
                 })
         
-        # Prepara los nodos para el frontend
         nodes = []
-        for i in range(self.num_nodes):
+        for lit in self.all_literals:
             nodes.append({
-                "id": self._node_to_literal_str(i),
-                "label": self._node_to_literal_str(i),
-                "group": self.scc[i] # El 'group' le dirá a vis.js cómo colorear
+                "id": lit,
+                "label": lit,
+                "group": self.scc.get(lit, -1)
             })
         
         return {

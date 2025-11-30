@@ -66,7 +66,7 @@ createApp({
                     },
                     body: JSON.stringify({
                         formula: this.formulaInput,
-                        num_variables: this.numVariables
+                        /* num_variables: this.numVariables */
                     })
                 });
 
