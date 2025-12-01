@@ -51,7 +51,6 @@ class Solver2SAT:
     def add_clause(self, lit1, lit2=None):
         """
         Añade una cláusula al solver.
-        
         Si lit2 es None: (lit1) se trata como cláusula unitaria
             (¬x) ≡ (¬x ∨ F) ≡ (x → F) ≡ (V → ¬x)
             Esto significa: ¬lit1 → lit1 (lo que hace lit1 verdadero siempre)
@@ -121,15 +120,14 @@ class Solver2SAT:
                 self._dfs2_find_scc(u)
                 self.scc_count += 1
         
+
         # Paso 3: Verificar inconsistencias
         variables = set()
         for lit in self.all_literals:
             variables.add(self._get_variable(lit))
-        
         for var in variables:
             pos = var
             neg = '¬' + var
-            
             if pos in self.scc and neg in self.scc:
                 if self.scc[pos] == self.scc[neg]:
                     self.is_satisfiable = False
@@ -184,3 +182,16 @@ class Solver2SAT:
             },
             "scc_sets": self.scc_sets
         }
+    
+    def debug_graph(self):
+        """Muestra el grafo para depuración"""
+        print("=== DEBUG GRAPH ===")
+        print("Nodos:", self.all_literals)
+        print("Aristas:")
+        for from_lit, to_list in self.graph.items():
+            for to_lit in to_list:
+                print(f"  {from_lit} -> {to_lit}")
+        print("SCCs:")
+        for scc_id, literals in self.scc_sets.items():
+            print(f"SCC {scc_id}: {literals}")
+        print("=== END DEBUG ===")

@@ -81,7 +81,6 @@ def handle_solve():
         
         # 5. Obtener resultados
         results = solver.get_results()
-        print("Resultados obtenidos:", results)
         print(f"Satisfactible: {results['is_satisfiable']}")
         if results['is_satisfiable']:
             print(f"Modelo: {results['model']}")
