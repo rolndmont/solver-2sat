@@ -1,225 +1,123 @@
-const { createApp } = Vue;
+// --- app.js ---
+document.getElementById('solve-button').addEventListener('click', solve2SAT);
 
-createApp({
-    data() {
-        return {
-            numVariables: 3,
-            formulaInput: '(1, -2), (-1, 3)',
-            loading: false,
-            error: null,
-            results: {
-                is_satisfiable: false,
-                model: {},
-                inconsistent_sets: [],
-                graph: { nodes: [], edges: [] },
-                scc_sets: {}
+const API_URL = 'http://127.0.0.1:5000/solve'; // URL de nuestro backend Flask
+
+async function solve2SAT() {
+    const formulaStr = document.getElementById('formula-input').value;
+
+    const statusEl = document.getElementById('status');
+    const modelEl = document.getElementById('model-output');
+    const inconsistentEl = document.getElementById('inconsistent-output');
+
+    // Limpiar resultados anteriores
+    statusEl.innerHTML = "Analizando...";
+    statusEl.className = "";
+    modelEl.innerHTML = "";
+    inconsistentEl.innerHTML = "";
+
+    try {
+        const response = await fetch(API_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
             },
-            activeTab: 'graph',
-            tabs: ['graph', 'results', 'closure'],
-            tabNames: {
-                'graph': 'Grafo',
-                'results': 'Resultados',
-                'closure': 'Cerradura'
-            },
-            network: null // Instancia de vis-network
-        };
-    },
+            body: JSON.stringify({
+                formula: formulaStr
+            }),
+        });
 
-    computed: {
-        satisfiabilityClass() {
-            return this.results.is_satisfiable ? 'success' : 'error';
-        },
-        satisfiabilityIcon() {
-            return this.results.is_satisfiable 
-                ? 'fas fa-check-circle' 
-                : 'fas fa-times-circle';
-        },
-        inconsistentVars() {
-            if (!this.results.inconsistent_sets.length) return [];
-            return this.results.inconsistent_sets.map(
-                set => set.map(lit => lit.replace('x', ''))
-            );
+        const results = await response.json();
+
+        if (!response.ok) {
+            // Error del servidor (ej: error de parseo)
+            throw new Error(results.error || 'Error desconocido');
         }
-    },
-
-    methods: {
-        async solve() {
-            // Validación básica
-            if (!this.formulaInput.trim()) {
-                this.error = 'Por favor ingresa una fórmula';
-                return;
-            }
-            if (!this.numVariables || this.numVariables < 1) {
-                this.error = 'Número de variables inválido';
-                return;
-            }
-
-            this.loading = true;
-            this.error = null;
-            this.activeTab = 'graph';
-
-            try {
-                const response = await fetch('/solve', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        formula: this.formulaInput,
-                        /* num_variables: this.numVariables */
-                    })
-                });
-
-                const data = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(data.error || 'Error en la resolución');
-                }
-
-                this.results = data;
-                console.log('Resultados recibidos:', data);
-                
-                // Actualizar visualización del grafo
-                this.$nextTick(() => {
-                    this.renderGraph();
-                });
-
-            } catch (err) {
-                this.error = err.message;
-                console.error('Error:', err);
-            } finally {
-                this.loading = false;
-            }
-        },
-
-        renderGraph() {
-            const container = this.$refs.graphContainer;
-            if (!container) return;
-
-            // Preparar datos para vis-network
-            const nodes = new vis.DataSet(
-                this.results.graph.nodes.map(node => ({
-                    ...node,
-                    color: this.getNodeColor(node.group),
-                    font: { color: '#fff' }
-                }))
-            );
-
-            const edges = new vis.DataSet(
-                this.results.graph.edges.map(edge => ({
-                    ...edge,
-                    arrows: 'to',
-                    color: { color: '#64748b' },
-                    font: { align: 'middle' }
-                }))
-            );
-
-            // Opciones de visualización
-            const options = {
-                physics: {
-                    enabled: true,
-                    barnesHut: {
-                        gravitationalConstant: -8000,
-                        centralGravity: 0.3,
-                        springLength: 150,
-                        springConstant: 0.04,
-                        damping: 0.09
-                    }
-                },
-                layout: {
-                    improvedLayout: true
-                },
-                interaction: {
-                    hover: true,
-                    tooltipDelay: 200
-                },
-                nodes: {
-                    shape: 'circle',
-                    size: 30,
-                    borderWidth: 2,
-                    borderWidthSelected: 4,
-                    font: {
-                        size: 14,
-                        face: 'Arial'
-                    }
-                },
-                edges: {
-                    width: 2,
-                    smooth: {
-                        type: 'curvedCW',
-                        roundness: 0.2
-                    }
-                }
-            };
-
-            // Crear o actualizar el grafo
-            if (this.network) {
-                this.network.destroy();
-            }
-
-            this.network = new vis.Network(container, { nodes, edges }, options);
-        },
-
-        getNodeColor(sccId) {
-            // Paleta de colores para SCCs
-            const colors = [
-                '#3b82f6', '#ef4444', '#10b981', '#f59e0b', 
-                '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'
-            ];
-            return colors[sccId % colors.length];
-        },
-
-        containsBothPolarities(literals) {
-            // Verifica si una SCC contiene x_i y -x_i
-            const positives = literals.filter(lit => !lit.startsWith('-'));
-            const negatives = literals.filter(lit => lit.startsWith('-'));
+        
+        // --- Actualizar UI con Resultados ---
+        console.log("Resultados recibidos:", results);
+        if (results.is_satisfiable) {
+            statusEl.innerHTML = "La fórmula ES SATISFACTIBLE";
+            statusEl.className = "satisfiable";
+            modelEl.innerHTML = "<h4>Modelo (una asignación válida):</h4>";
+            modelEl.innerHTML += `<pre>${JSON.stringify(results.model, null, 2)}</pre>`;
+        } else {
+            statusEl.innerHTML = "La fórmula NO ES SATISFACTIBLE";
+            statusEl.className = "unsatisfiable";
             
-            return positives.some(pos => 
-                negatives.includes('-' + pos)
-            );
-        },
-
-        clearAll() {
-            this.formulaInput = '';
-            this.numVariables = 3;
-            this.results = {
-                is_satisfiable: false,
-                model: {},
-                inconsistent_sets: [],
-                graph: { nodes: [], edges: [] },
-                scc_sets: {}
-            };
-            this.error = null;
-            if (this.network) {
-                this.network.destroy();
-                this.network = null;
-            }
-        },
-
-        loadExample(type) {
-            const examples = {
-                sat: {
-                    numVars: 3,
-                    formula: '(1, -2), (-1, 3), (2, 3)'
-                },
-                unsat: {
-                    numVars: 2,
-                    formula: '(1, 1), (-1, -1)'  // x1 AND -x1
-                },
-                complex: {
-                    numVars: 5,
-                    formula: '(1,2),(-1,-3),(2,-3),(-2,4),(-2,-4),(3,5),(4,-5),(-1,5)'
-                }
-            };
-            
-            const example = examples[type];
-            this.numVariables = example.numVars;
-            this.formulaInput = example.formula;
+            // Mostrar los conjuntos inconsistentes
+            inconsistentEl.innerHTML = "<h4>Conjuntos Inconsistentes (SCCs con x y -x):</h4>";
+            let setsHtml = results.inconsistent_sets
+                .map(set => `<li>{ ${set.join(', ')} }</li>`)
+                .join('');
+            inconsistentEl.innerHTML += `<ul>${setsHtml}</ul>`;
         }
-    },
 
-    mounted() {
-        // Resolver ejemplo inicial al cargar
-        this.solve();
+        // --- Visualizar el Grafo ---
+        drawGraph(results.graph);
+
+    } catch (error) {
+        statusEl.innerHTML = `Error: ${error.message}`;
+        statusEl.className = "unsatisfiable";
     }
-}).mount('#app');
+}
+
+function drawGraph(graphData) {
+    const container = document.getElementById('graph-visualization');
+    
+    // vis.js espera 'nodes' y 'edges' como DataSets
+    const nodes = new vis.DataSet(graphData.nodes);
+    const edges = new vis.DataSet(graphData.edges);
+
+    const data = { nodes, edges };
+    
+    const options = {
+        layout: {
+            hierarchical: false
+        },
+        physics: {
+            enabled: true,
+            solver: 'barnesHut',
+            barnesHut: {
+                gravitationalConstant: -4000,
+                centralGravity: 0.5,
+                springLength: 120,
+                springConstant: 0.04,
+                damping: 0.09,
+                avoidOverlap: 0.1
+            },
+            stabilization: { iterations: 150}
+        },
+        edges: {
+            arrows: {
+                to: { enabled: true, scaleFactor: 0.5 }
+            },
+            color: {
+                color: '#848484ff',
+                highlight: '#848484', //highlight: '#b81d1dff',
+                hover: '#848484'
+            },
+            smooth: {type: 'dynamic'}
+        },
+        nodes: {
+            shape: 'circle',
+            font: { size: 14 }
+        },
+        // 'groups' nos permite colorear basado en el ID de la SCC
+        groups: {
+            // vis.js aplicará automáticamente colores distintos para cada 'group' (nuestro scc_id)
+        },
+        interaction: {
+            dragNodes: true,
+            dragView: true,
+            zoomView: true
+        }
+    };
+
+    new vis.Network(container, data, options);
+}
+
+// Cargar un ejemplo al inicio
+document.addEventListener('DOMContentLoaded', () => {
+    console.log("App 2-SAT cargada.");
+});

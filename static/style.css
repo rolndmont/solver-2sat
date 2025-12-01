@@ -1,0 +1,60 @@
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 20px;
+    background-color: #f4f7f6;
+    color: #333;
+}
+h1, h3 { color: #005a9c; }
+.container {
+    display: flex;
+    gap: 20px;
+}
+.panel {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 20px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+#input-panel { flex: 1; }
+#results-panel { flex: 1; }
+#graph-panel {
+    flex-basis: 100%;
+    margin-top: 20px;
+}
+textarea, input[type="number"] {
+    width: 95%;
+    padding: 8px;
+    margin-top: 5px;
+    margin-bottom: 15px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 14px;
+}
+button {
+    background-color: #0078d4;
+    color: white;
+    padding: 10px 15px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 16px;
+}
+button:hover { background-color: #005a9c; }
+
+#graph-visualization {
+    width: 100%;
+    height: 600px;
+    border: 1px solid #ccc;
+    background-color: #fafafa;
+}
+#status { font-size: 1.2em; font-weight: bold; }
+#status.satisfiable { color: #107c10; }
+#status.unsatisfiable { color: #d83b01; }
+pre {
+    background-color: #eee;
+    padding: 10px;
+    border-radius: 4px;
+    white-space: pre-wrap;
+}
